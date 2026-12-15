@@ -94,6 +94,17 @@ impl Transport {
         }
     }
 
+    /// The play and next buttons alone, for the mini player of a phone-sized window.
+    pub(crate) fn mini(playback: &Entity<Playback>, cx: &App) -> impl IntoElement {
+        let side = cx.theme().metrics.row;
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .child(toggle(playback, true, false, cx).size(side))
+            .child(next(playback, false, cx).size(side))
+    }
+
     pub(crate) fn big(mut self, big: bool) -> Self {
         self.big = big;
         self

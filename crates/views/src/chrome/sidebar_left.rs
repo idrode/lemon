@@ -61,6 +61,8 @@ pub(crate) struct SidebarLeft {
     /// Whether the window leaves too little room for the full width, so only the rail fits.
     narrow: bool,
     cramped: bool,
+    /// Whether the sidebar is the drawer of a phone-sized window, which always opens in full.
+    drawer: bool,
     forced: Option<bool>,
     /// The width and fold an edge drag started from, which a drag that closes the sidebar
     /// puts back so it reopens the way it was.
@@ -138,6 +140,7 @@ impl SidebarLeft {
             narrow: false,
             forced: None,
             cramped: false,
+            drawer: false,
             grabbed: None,
             closing: false,
             lingering: false,
@@ -189,7 +192,7 @@ impl SidebarLeft {
 
     /// Whether the sidebar is drawn as the rail, by choice or because the window is narrow.
     fn folded(&self) -> bool {
-        self.rail || self.squeezed()
+        (self.rail && !self.drawer) || self.squeezed()
     }
 
     /// Keeps a closed sidebar drawn while it slides away beside the page.
@@ -265,10 +268,13 @@ impl SidebarLeft {
     pub fn adapt(&mut self, right: Pixels, window: &Window, cx: &mut Context<Self>) {
         self.width = ui::snapped(self.width, window);
         self.rail_width = rail_width(window, cx);
+        self.drawer = super::Chrome::phone(window);
 
         let room = window.viewport_size().width - right;
-        let narrow = room - self.width < SNUG;
-        let cramped = room - self.rail_width < SNUG;
+        // A phone keeps no rail beside the page: the sidebar is a drawer there.
+        let phone = super::Chrome::phone(window);
+        let narrow = phone || room - self.width < SNUG;
+        let cramped = phone || room - self.rail_width < SNUG;
         if narrow == self.narrow && cramped == self.cramped {
             return;
         }

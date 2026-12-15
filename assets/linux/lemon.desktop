@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Lemon
+GenericName=Music Player
+GenericName[es]=Música
+Comment=A music streaming client for phones, based on Sonora
+Comment[es]=Cliente de música para el móvil, basado en Sonora
+Icon=lemon
+Exec=lemon %U
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;musica;youtube;audio;
+StartupWMClass=lemon

@@ -932,7 +932,7 @@ impl Default for Values {
             romanization_scripts: RomanizationScripts::default(),
             adaptive_menu: false,
             check_updates: cfg!(target_os = "windows") || updates_itself(),
-            auto_update: true,
+            auto_update: false,
             update_channel: String::new(),
             close_to_tray: true,
             tray_icon: true,

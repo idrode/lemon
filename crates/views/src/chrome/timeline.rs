@@ -29,6 +29,9 @@ const THUMB: f32 = 1.5;
 /// halves the frames a playing track draws. A faster one keeps stepping on every position report.
 const STEP_WITH_CLOCKS: f32 = 3.;
 
+/// How thick the mini player's progress line draws.
+const MINI_LINE: Pixels = gpui::px(2.);
+
 /// The window y of the middle of the seek line as the player bar last painted it.
 #[derive(Default)]
 struct SeekLine(Option<Pixels>);
@@ -199,6 +202,58 @@ impl Timeline {
         self.playback
             .update(cx, |playback, cx| playback.seek_fraction(fraction, cx));
         cx.emit(Released(at));
+    }
+}
+
+/// How far the track has played, as a thin line along the top of the mini player. It steps once
+/// a second, and a drag never moves it: seeking is the fullscreen player's on a phone.
+pub(crate) struct MiniProgress {
+    playback: Entity<Playback>,
+    /// The seconds played and in total at the last render.
+    drawn: (u64, u64),
+}
+
+impl MiniProgress {
+    pub fn new(playback: Entity<Playback>, cx: &mut Context<Self>) -> Self {
+        let ticks = playback.read(cx).ticks().clone();
+        cx.observe(&ticks, |this, _, cx| this.follow(cx)).detach();
+        cx.observe(&playback, |this, _, cx| this.follow(cx))
+            .detach();
+        Self {
+            playback,
+            drawn: (0, 0),
+        }
+    }
+
+    fn seconds(&self, cx: &App) -> (u64, u64) {
+        let (elapsed, total) = self.playback.read(cx).shown_time(cx);
+        (elapsed.as_secs(), total.as_secs())
+    }
+
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        if self.drawn != self.seconds(cx) {
+            cx.notify();
+        }
+    }
+}
+
+impl Render for MiniProgress {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.drawn = self.seconds(cx);
+        let (elapsed, total) = self.playback.read(cx).shown_time(cx);
+        let theme = cx.theme();
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .h(MINI_LINE)
+            .child(
+                div()
+                    .h_full()
+                    .w(gpui::relative(fraction(elapsed, total)))
+                    .bg(theme.progress_bar),
+            )
     }
 }
 

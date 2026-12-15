@@ -14,6 +14,7 @@ use ui::{
     ActiveTheme as _, Button, Card, Deck, Hold, Label, Mode, RailScroll, Skeleton, Text, snapped,
 };
 
+use crate::chrome::Chrome;
 use crate::shared::album_grid::CardGrid;
 use crate::shared::cards;
 
@@ -23,6 +24,8 @@ const ROWS: usize = 3;
 const STEADY: Pixels = px(0.5);
 const PENDING: usize = 3;
 const RAIL_GAP: Pixels = px(16.);
+/// How many cards a rail shows across a phone-sized window. The cut one says there is more.
+const PHONE_CARDS: f32 = 2.4;
 const STACK_GAP: Pixels = px(32.);
 const LANE_GAP: Pixels = px(8.);
 const HEADING_GAP: Pixels = px(12.);
@@ -155,12 +158,15 @@ impl Shelves {
         let body = match mode {
             Mode::Grid => {
                 let layout = CardGrid::layout(width, window);
+                let card = match self.whole {
+                    true => layout.card,
+                    false => rail_card(width, window).unwrap_or(layout.card),
+                };
                 let rows = match self.whole {
                     true => section.items.len().div_ceil(layout.columns).max(1),
                     false => 1,
                 };
-                Card::tile_height(layout.card, window, cx) * rows as f32
-                    + RAIL_GAP * (rows - 1) as f32
+                Card::tile_height(card, window, cx) * rows as f32 + RAIL_GAP * (rows - 1) as f32
             }
             Mode::List => {
                 let lanes = lanes(width);
@@ -466,6 +472,17 @@ fn row_gap(width: Pixels, card: Pixels, columns: usize) -> Pixels {
     }
 }
 
+/// How wide a card stands in a rail on a phone-sized window, or `None` on a wider one, where a
+/// whole number of cards fills the row.
+fn rail_card(width: Pixels, window: &Window) -> Option<Pixels> {
+    Chrome::phone(window).then(|| {
+        snapped(
+            (width - RAIL_GAP * PHONE_CARDS.floor()) / PHONE_CARDS,
+            window,
+        )
+    })
+}
+
 fn dressed(card: Card, tile: Option<Pixels>, cx: &App) -> Card {
     match tile {
         Some(width) => card.tile(width).flat(),
@@ -587,6 +604,8 @@ impl RenderOnce for CardRail {
             }
             false => (layout.card, layout.columns),
         };
+        let phone = rail_card(width, window);
+        let card = phone.filter(|_| !featured).unwrap_or(card);
         let tall = Card::tile_height(card, window, cx)
             + match featured {
                 true => Card::eyebrow_height(window, cx),
@@ -612,7 +631,10 @@ impl RenderOnce for CardRail {
         let scroll = RailScroll::open(key, window, cx);
         // The gap spreads the room the cards leave exactly, unlike the grid's whole-pixel gap,
         // so a full row ends on the content's right edge and an arrow press moves one row.
-        let gap = row_gap(width, card, columns);
+        let gap = match phone {
+            Some(_) => RAIL_GAP,
+            None => row_gap(width, card, columns),
+        };
         let row = (card + gap) * columns as f32;
         let step = |forward: bool| -> PagingClick {
             let scroll = scroll.clone();
@@ -715,6 +737,8 @@ impl RenderOnce for PagedHead {
             arrows,
             more,
         } = self;
+        // A thumb slides the cards themselves, so a phone needs no arrows.
+        let arrows = arrows.filter(|_| !Chrome::phone(window));
         let overrides = std::mem::take(base.style());
         let theme = *cx.theme();
         let heading = Label::new(title.clone())

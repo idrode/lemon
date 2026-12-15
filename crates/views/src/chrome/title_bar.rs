@@ -12,7 +12,7 @@ use gpui::{
 use ui::TrafficLightControls;
 use ui::WindowControls;
 use ui::{
-    ActiveTheme as _, Badge, Button, Menu, MenuItem, Picker, Popovers, Popup, Slots, Spin,
+    ActiveTheme as _, Badge, Button, Label, Menu, MenuItem, Picker, Popovers, Popup, Slots, Spin,
     SubmenuState,
 };
 
@@ -452,6 +452,36 @@ impl TitleBar {
             .bg(theme.border)
     }
 
+    /// What a phone-sized window shows after the sidebar toggle: the way back where there is one,
+    /// and the app's name on a page the bottom navigation opens.
+    fn phone_start(&self, cx: &App) -> impl IntoElement {
+        let trail = self.navigation.read(cx);
+        let root = matches!(
+            trail.current(),
+            Destination::Home | Destination::Search | Destination::Library(_)
+        );
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .when(!root && trail.can_go_back(), |this| {
+                this.child(
+                    Button::new("phone-back")
+                        .ghost()
+                        .icon("icons/chevron-left.svg")
+                        .tooltip("common-previous")
+                        .on_click(|_, _, cx| router::back(cx)),
+                )
+            })
+            .when(root, |this| {
+                this.child(
+                    Label::new("Lemon")
+                        .text_size(cx.theme().text(ui::Text::Large))
+                        .font_weight(gpui::FontWeight::BOLD),
+                )
+            })
+    }
+
     fn toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let icon = match self.options.sidebar_open {
             true => "icons/panel-left-close.svg",
@@ -482,6 +512,7 @@ impl Render for TitleBar {
         self.keep_provider_menus(cx);
         panels::animate(window, cx);
         let turn = self.turn(window, cx);
+        let phone = super::Chrome::phone(window);
         let start = self.items(Slot::TitleStart, turn, window, cx);
         let end = self.items(Slot::TitleEnd, turn, window, cx);
         self.slots.settle();
@@ -602,7 +633,8 @@ impl Render for TitleBar {
                     .min_w_0()
                     .gap(panels::spacing(window))
                     .items_center()
-                    .when(navigation, |this| this.child(start))
+                    .when(navigation && !phone, |this| this.child(start))
+                    .when(navigation && phone, |this| this.child(self.phone_start(cx)))
                     .when(dev_badge_shown(), |this| {
                         let shift = panels::carry(Slot::TitleStart, cx);
                         this.child(

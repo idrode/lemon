@@ -16,8 +16,8 @@ use ui::{
 };
 
 use crate::chrome::{
-    AppNotice, Chrome, Held, PlayerBar, SidebarLeft, SidebarRight, SwipeCue, TitleBarOptions,
-    sheet_frame,
+    AppNotice, Chrome, Held, LibraryTabs, PlayerBar, SidebarLeft, SidebarRight, SwipeCue,
+    TitleBarOptions, sheet_frame,
 };
 use crate::shells::Shell;
 
@@ -107,6 +107,9 @@ impl Workspace {
             .detach();
         let settings = Sonora::global(cx).settings.clone();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        // The library's tabs come and go with its pages.
+        cx.observe(&router::trail(cx), |_, _, cx| cx.notify())
+            .detach();
 
         Self {
             sidebar,
@@ -507,6 +510,9 @@ impl Render for Workspace {
                                 move |event, window, cx| {
                                     cue.update(cx, |cue, cx| cue.follow(event, window, cx));
                                 }
+                            })
+                            .when(Chrome::phone(window), |this| {
+                                this.children(LibraryTabs::shown(cx))
                             })
                             .child(
                                 div()

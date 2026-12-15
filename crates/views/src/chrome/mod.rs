@@ -1,4 +1,5 @@
 mod aside;
+mod bottom_nav;
 mod downloads;
 pub(crate) mod jam;
 pub(crate) mod members;
@@ -20,6 +21,7 @@ mod toolbar;
 pub(crate) mod tools;
 
 pub(crate) use aside::{Aside, VerseLook, verse, verse_gap, verse_sizes};
+pub(crate) use bottom_nav::{BottomNav, LibraryTabs};
 pub(crate) use jam::{JamCode, JamInvite, JamJoin};
 pub(crate) use members::Members;
 pub(crate) use notice::AppNotice;
@@ -328,6 +330,12 @@ impl Chrome {
             left: pad + shift,
             right: pad - shift,
         }
+    }
+
+    /// Whether the window is as narrow as a phone held upright. The chrome then lays itself out
+    /// for a thumb: navigation along the foot, a mini player over it and the sidebar as a drawer.
+    pub fn phone(window: &Window) -> bool {
+        !Self::window_room(window).fits(Room::Roomy)
     }
 
     /// Classifies chrome that spans the whole window, including the space under sidebars.

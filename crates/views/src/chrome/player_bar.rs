@@ -17,20 +17,21 @@ use state::{
     Sonora, Variant,
 };
 use ui::{
-    Artwork, Button, Flight, Glass as _, Pinnable, Popup, Room, Scrollbar, ScrubberState, Sprung,
+    Artwork, Button, Flight, Glass as _, Label, Pinnable, Popup, Room, Scrollbar, ScrubberState,
+    Sprung,
 };
 
-use crate::chrome::Chrome;
 use crate::chrome::panels;
 use crate::chrome::sessions_button::SessionsButton;
-use crate::chrome::timeline::{Released, Timeline};
+use crate::chrome::timeline::{MiniProgress, Released, Timeline};
+use crate::chrome::{BottomNav, Chrome};
 use crate::chrome::{jam, members};
 use crate::shared::menus::ItemMenu;
 use crate::shared::now_playing::track_details;
 use crate::shared::pins::Pinned as _;
 use crate::shared::seek::moved;
 use crate::shared::shell_swap::{COVER_FLIGHT, Phase, ShellSwap};
-use crate::shared::transport::Transport;
+use crate::shared::transport::{LikeButton, Transport};
 use crate::shared::volume::{RisingVolume, VolumeHost, rising_volume, volume_slider};
 
 const SEEK_MAX: f32 = 560.;
@@ -129,6 +130,8 @@ pub(crate) struct PlayerBar {
     context_menu: Option<(music::Track, Point<Pixels>)>,
     /// The clocks and the seek bar, which follow the position without redrawing the bar.
     timeline: Entity<Timeline>,
+    /// The line along the top of the mini player, which follows the position the same way.
+    progress: Entity<MiniProgress>,
     volume: ScrubberState,
     /// The mute memory and the drag both volume controls share, and the slider that rises
     /// over the button where the bar has no room for one beside it.
@@ -194,6 +197,7 @@ impl PlayerBar {
         let playlist_scrollbar = cx.new(|_| Scrollbar::inset().watching(me));
         let sessions = cx.new(SessionsButton::new);
         let timeline = cx.new(|cx| Timeline::new(playback.clone(), cx));
+        let progress = cx.new(|cx| MiniProgress::new(playback.clone(), cx));
         // Pointer hover is suspended during a drag, so where the pointer lets go is what says
         // whether it is still on the seek line.
         cx.subscribe(&timeline, |this, timeline, released: &Released, cx| {
@@ -209,6 +213,7 @@ impl PlayerBar {
             sessions,
             context_menu: None,
             timeline,
+            progress,
             volume: ScrubberState::new("volume"),
             over_volume: None,
             rising: RisingVolume::new("volume-rise"),
@@ -442,7 +447,10 @@ impl PlayerBar {
             .relative()
             .when_some(track.and_then(|track| track.pin()), Pinnable::pin)
             .when_some(
-                track.and_then(|track| track.album_id.clone()),
+                // On a phone a tap anywhere on the mini player opens the fullscreen one.
+                track
+                    .filter(|_| !Chrome::phone(window))
+                    .and_then(|track| track.album_id.clone()),
                 |this, album| this.link(Destination::Album(album.text().into())),
             )
             .when_some(album, |this, album| this.aria_label(album))
@@ -681,10 +689,102 @@ impl PlayerBar {
     /// island's pill with the clear space around it while the bar floats, and the bar's own
     /// height otherwise.
     pub(crate) fn height(window: &Window, cx: &gpui::App) -> Pixels {
+        if Chrome::phone(window) {
+            return Self::mini_height(window, cx) + BottomNav::height(window, cx);
+        }
         match Self::floating(window, cx) {
             true => ui::snapped(Self::slim_height(cx) + Self::clear(cx) * 2., window),
             false => Self::strip_height(window, cx),
         }
+    }
+
+    /// How tall the mini player stands over the bottom navigation of a phone-sized window.
+    fn mini_height(window: &Window, cx: &App) -> Pixels {
+        let metrics = cx.theme().metrics;
+        ui::snapped(metrics.row + metrics.pad * 2., window)
+    }
+
+    /// The bar of a phone-sized window: a mini player that opens the fullscreen one under a tap,
+    /// with how far the track has played along its top, over the bottom navigation.
+    fn phone(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = *cx.theme();
+        let playback = self.playback.read(cx);
+        let shown = playback.shown_track(cx);
+        let (name, artists) = match &shown {
+            Some(track) => (
+                SharedString::from(track.name.clone()),
+                SharedString::from(track.artists.clone()),
+            ),
+            None => (t!("player-nothing-playing"), SharedString::default()),
+        };
+        let cover = Self::tuck(
+            self.artwork(window, cx),
+            Self::cover(window, cx),
+            Self::cover_room(cx),
+            window,
+        );
+        let mini = div()
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .w_full()
+            .h(Self::mini_height(window, cx))
+            .px(theme.metrics.pad)
+            .child(
+                div()
+                    .id("mini-player")
+                    .role(Role::Button)
+                    .aria_label(t!("player-fullscreen"))
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .items_center()
+                    .gap(rems(COVER_GAP))
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(ToggleFullscreen), cx)
+                    })
+                    .child(cover)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Label::new(name).min_w_0().truncate())
+                            .when(!artists.is_empty(), |this| {
+                                this.child(
+                                    Label::new(artists)
+                                        .text_size(theme.text(ui::Text::Small))
+                                        .text_color(theme.muted_foreground)
+                                        .min_w_0()
+                                        .truncate(),
+                                )
+                            }),
+                    ),
+            )
+            .child(LikeButton::new(shown.as_ref(), &self.playback, cx))
+            .child(Transport::mini(&self.playback, cx))
+            .child(self.progress.clone());
+        Self::surface(
+            div()
+                .id("player-bar")
+                .role(Role::Toolbar)
+                .aria_label(t!("settings-page-player-bar")),
+            window,
+            cx,
+        )
+        .occlude()
+        .relative()
+        .flex()
+        .flex_col()
+        .w_full()
+        .h(Self::height(window, cx))
+        .flex_none()
+        .child(mini)
+        .child(BottomNav)
     }
 
     /// The height of a bar along the window's foot in the layout it has at this width, which the
@@ -1013,6 +1113,10 @@ impl PlayerBar {
 
 impl Render for PlayerBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if Chrome::phone(window) {
+            self.held = false;
+            return self.phone(window, cx);
+        }
         let theme = *cx.theme();
         let layout = self.settings.read(cx).player_bar_layout();
         let stacked = Self::stacked(window, layout);
