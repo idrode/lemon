@@ -351,6 +351,10 @@ pub struct SongArrival(pub Arrival);
 /// playlist keeps the order its curator gave it.
 pub struct PlaylistArrival(pub Arrival);
 
+/// A guest session keeps what it saves on this device, so saving asks for no account. Changing
+/// what a playlist holds still does.
+pub struct GuestSaves;
+
 /// The provider is a public streaming service, so a scrobbled listen can name the service and
 /// link to the track's page. A library of the listener's own, on disk or on their own server,
 /// leaves it out, since ListenBrainz asks that such a listen name no service.
@@ -402,4 +406,5 @@ impl Feature for Qualities {}
 impl Feature for DownloadGap {}
 impl Feature for SongArrival {}
 impl Feature for PlaylistArrival {}
+impl Feature for GuestSaves {}
 impl Feature for PublicService {}

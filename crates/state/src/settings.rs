@@ -409,7 +409,7 @@ const DEFAULT_SIDEBAR_WIDTH: f32 = 195.;
 const DEFAULT_SIDEBAR_RIGHT_WIDTH: f32 = 254.;
 const DEFAULT_FONT_SIZE: f32 = 14.;
 const DEFAULT_LYRICS_SCALE: f32 = 1.;
-const DEFAULT_STARTUP: &str = "home";
+const DEFAULT_STARTUP: &str = "search";
 /// "Whatever the platform uses".
 pub const SYSTEM_FONT: &str = "auto";
 /// Every lyrics source Sonora knows by the name its provider reports, in the order a fresh
@@ -1019,7 +1019,7 @@ impl Default for StateValues {
             sidebar_right_width: DEFAULT_SIDEBAR_RIGHT_WIDTH,
             sidebar_right_open: false,
             sidebar_right_tab: SideTab::Queue,
-            fullscreen_tab: Some(SideTab::Lyrics),
+            fullscreen_tab: None,
             shuffle: false,
             repeat: Repeat::Off,
             radio: true,

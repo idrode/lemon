@@ -1233,7 +1233,7 @@ impl SearchView {
                     measured.set(top - content);
                 })
             })
-            .draw(move |index, _, cx| {
+            .draw(move |index, window, cx| {
                 let Some(view) = me.upgrade() else {
                     return div().into_any_element();
                 };
@@ -1253,6 +1253,8 @@ impl SearchView {
                     &view.downgrade(),
                     cx,
                 )
+                // A finger has no hover to reveal a heart with, so a phone shows it on every row.
+                .when(Chrome::phone(window), |card| card.trailing(keeper(hit, cx)))
                 .into_any_element()
             });
 
@@ -1357,6 +1359,85 @@ fn menu(
         })
         .ok();
     }
+}
+
+/// What ends a row on a phone-sized window: how long a song lasts, and the heart that keeps the
+/// hit in the library.
+fn keeper(hit: &Hit, cx: &App) -> impl IntoElement {
+    let theme = *cx.theme();
+    let length = match hit {
+        Hit::Song(track) => Some(ui::clock(track.duration)),
+        _ => None,
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .text_size(theme.text(Text::Small))
+        .text_color(theme.muted_foreground)
+        .font_features(ui::tabular())
+        .children(length)
+        .children(heart(hit, cx))
+}
+
+/// The heart of a hit, filled once the library holds it. A station is kept on the Radio page and
+/// has none.
+fn heart(hit: &Hit, cx: &App) -> Option<Button> {
+    let theme = *cx.theme();
+    let library = Sonora::global(cx).library.clone();
+    let held = library.read(cx);
+    let saved = match hit {
+        Hit::Song(track) => held.saved(track.id.as_ref()?),
+        Hit::Album(album) => held.saved_album(&album_of(album, cx).id),
+        Hit::Artist(artist) => held.saved_artist(&artist_of(artist, cx).id),
+        Hit::Playlist(list) => held.playlist(&playlist_of(list, cx).id).is_some(),
+        Hit::Station(_) => return None,
+    };
+    let hit = hit.clone();
+    Some(
+        Button::new("keep-hit")
+            .ghost()
+            .backgroundless()
+            .icon(match saved {
+                true => "icons/heart-filled.svg",
+                false => "icons/heart.svg",
+            })
+            .name(match saved {
+                true => t!("menu-remove-from-library"),
+                false => t!("menu-add-to-library"),
+            })
+            .tint(match saved {
+                true => theme.primary,
+                false => theme.muted_foreground,
+            })
+            .on_click(move |_, _, cx| {
+                // The row under the heart would otherwise open or play the hit as well.
+                cx.stop_propagation();
+                match &hit {
+                    Hit::Song(track) => {
+                        let track = Track::clone(track);
+                        library.update(cx, |library, cx| library.toggle(track, cx));
+                    }
+                    Hit::Album(album) => {
+                        let album = album_of(album, cx);
+                        library.update(cx, |library, cx| library.heart_album(album, cx));
+                    }
+                    Hit::Artist(artist) => {
+                        let artist = artist_of(artist, cx);
+                        library.update(cx, |library, cx| library.heart_artist(artist, cx));
+                    }
+                    Hit::Playlist(list) => {
+                        let list = playlist_of(list, cx);
+                        library.update(cx, |library, cx| match saved {
+                            true => library.remove_playlist_from_library(list.id, cx),
+                            false => library.add_playlist_to_library(list, cx),
+                        });
+                    }
+                    Hit::Station(_) => {}
+                }
+            }),
+    )
 }
 
 fn album_of(hit: &AlbumHit, cx: &App) -> Album {
@@ -1471,9 +1552,12 @@ impl Render for SearchView {
         });
 
         let gutter = Chrome::sides(pad + inset, window, cx);
-        let results = match self.failure(asked, gutter, cx) {
+        // A phone-sized window is the field alone until something is searched for.
+        let bare = !asked && Chrome::phone(window) && !Network::lost(cx);
+        let results = match self.failure(asked, gutter, cx).filter(|_| !bare) {
             Some(failure) => failure,
             None => match (asked, stacked) {
+                _ if bare => div().flex_1().min_h_0().into_any_element(),
                 (false, _) => self.browse(gutter, window, cx),
                 (true, true) => self.everything(gutter, window, cx),
                 (true, false) => div()

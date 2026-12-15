@@ -26,7 +26,8 @@ use ui::{
 };
 
 use crate::chrome::{
-    Aside, BarParts, COVER_GAP, PlayerBar, SessionsButton, TitleBarOptions, Volume, jam, members,
+    Aside, BarParts, COVER_GAP, Chrome, PlayerBar, SessionsButton, TitleBarOptions, Volume, jam,
+    members,
 };
 use crate::shared::artist_links::ArtistLinks as _;
 use crate::shared::menus::{CardMenu, ItemMenu};
@@ -85,6 +86,8 @@ const PILL_GAP: f32 = 2.;
 /// How far above the bar along the bottom the pill floats below `Room::Wide`.
 const PILL_LIFT: f32 = 8.;
 const SEEK_MAX: f32 = 420.;
+/// The room a phone-sized window keeps for the controls under the cover, in rows.
+const THUMB_DECK: f32 = 8.;
 const VISUALIZER_MIN: f32 = 160.;
 /// How tall the band under the controls is, as a share of the window. It carries the seek bar,
 /// the transport and the meta line over a visualizer that reaches the bottom edge, so it runs
@@ -1075,7 +1078,7 @@ impl FullscreenView {
             corner: div()
                 .flex_none()
                 .when_some(drowse(idle), |this, blur| this.blur(blur))
-                .child(self.leave(idle, false, true, cx))
+                .child(self.leave("icons/minimize.svg", idle, false, true, cx))
                 .into_any_element(),
         };
         let base = div()
@@ -1088,6 +1091,40 @@ impl FullscreenView {
         // here and draws nothing, so the controls inside stand where the bar has them.
         let base = base.border_t_1().border_color(gpui::transparent_black());
         PlayerBar::arrange(base, parts, window, cx)
+    }
+
+    /// The controls on a phone-sized window, laid out for a thumb: the title and the heart, the
+    /// seek bar across the width, the transport, and along the foot the way out, what shows above
+    /// and the volume. They never hide, since a finger has no pointer to bring them back with.
+    fn thumb_deck(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.playback.read(cx).shown_track(cx);
+        div()
+            .id("fullscreen-thumb-deck")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w_full()
+            .gap_5()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(track_details(
+                shown.as_ref(),
+                &self.playback,
+                false,
+                Self::menu_at,
+                cx,
+            ))
+            .child(self.seek(cx))
+            .child(Transport::thumb(&self.playback, cx))
+            .child(
+                div()
+                    .flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .child(self.leave("icons/chevron-down.svg", 0., false, true, cx))
+                    .child(self.pill(cx))
+                    .child(self.sound(cx)),
+            )
     }
 
     fn transport_row(
@@ -1434,6 +1471,7 @@ impl FullscreenView {
     /// `frosted` blurs its hover fill, and `holds` keeps its room while it sleeps.
     fn leave(
         &self,
+        icon: &'static str,
         idle: f32,
         frosted: bool,
         holds: bool,
@@ -1443,7 +1481,7 @@ impl FullscreenView {
             .ghost()
             .when(frosted, Button::frosted)
             .small()
-            .icon("icons/minimize.svg")
+            .icon(icon)
             .tooltip_above("player-fullscreen-leave")
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleFullscreen), cx));
         let leave = ShellSwap::global(cx).handoff(leave, Phase::Opening);
@@ -1500,7 +1538,7 @@ impl FullscreenView {
                         .child(self.pill(cx)),
                 )
             })
-            .child(self.leave(idle, ambient::shown(cx), false, cx))
+            .child(self.leave("icons/minimize.svg", idle, ambient::shown(cx), false, cx))
     }
 
     /// The pill below `Room::Wide`, floating centred over whatever lies above the bar along the
@@ -1592,6 +1630,7 @@ impl Render for FullscreenView {
         let viewport = window.viewport_size();
         let room = Room::of(viewport.width);
         let narrow = !room.fits(Room::Wide);
+        let phone = Chrome::phone(window);
         let split = !narrow && self.panel.is_some();
         self.watch(window, cx);
         // The zone along the bottom is gone from `Room::Wide` up and never says the pointer left.
@@ -1611,6 +1650,7 @@ impl Render for FullscreenView {
         self.sync_aside(cx);
         let leaving = leaving.filter(|left| *left > 0.);
         let hide = match self.settings.read(cx).fullscreen_controls_autohide() {
+            _ if phone => 0.,
             FullscreenControlsAutohide::Automatic => idle,
             FullscreenControlsAutohide::AlwaysShown => 0.,
             FullscreenControlsAutohide::AlwaysHidden => 1.,
@@ -1656,6 +1696,7 @@ impl Render for FullscreenView {
         // cover is on show.
         let pill = theme.metrics.control_small + px(PILL_GAP * 2. + 2.);
         let foot = match (narrow, self.panel.is_some()) {
+            _ if phone => rem * PAGE_PAD,
             (false, _) => rem * PAGE_PAD + px(DECK_LIFT) - PlayerBar::fullscreen_drop(window, cx),
             (true, true) => PlayerBar::strip_height(window, cx),
             (true, false) => PlayerBar::strip_height(window, cx) + pill + px(PILL_LIFT * 2.),
@@ -1664,6 +1705,7 @@ impl Render for FullscreenView {
         // The dock reserves the cap it clamps itself to while fading, and nothing at all once
         // it is hidden, which is the whole difference between the awake and the resting fit.
         let dock = match (narrow, split) {
+            _ if phone => theme.metrics.row * THUMB_DECK,
             (true, _) => Pixels::ZERO,
             (false, true) => theme.metrics.player_bar * DOCK,
             (false, false) => theme.metrics.player_bar * DOCK_FULL,
@@ -2069,6 +2111,7 @@ impl Render for FullscreenView {
                 )
             })
             .map(|this| match narrow {
+                true if phone => this.child(self.thumb_deck(cx)),
                 // The bar along the bottom spans the window edge to edge the way the player
                 // bar does, over the page's side padding.
                 true => this
@@ -2100,7 +2143,7 @@ impl Render for FullscreenView {
                         this.child(self.corner(hide, idle, window, cx))
                     }),
             })
-            .when(!self.awake && self.on_show, |this| {
+            .when(!self.awake && self.on_show && !phone, |this| {
                 this.child(self.dormant(cx))
             })
             .children(self.menu(cx))

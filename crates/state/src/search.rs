@@ -358,7 +358,8 @@ impl Search {
         })
         .detach();
 
-        cx.observe(&library, |this, _, cx| this.rank(cx)).detach();
+        cx.observe(&library, |this, _, cx| this.rank_in_place(cx))
+            .detach();
         cx.observe(&stations, |this, _, cx| this.rank(cx)).detach();
 
         Self {
@@ -705,6 +706,21 @@ impl Search {
         }
         self.fetch_portraits(cx);
         cx.notify();
+    }
+
+    /// Ranks again for a change in the library, with every hit already listed keeping its place.
+    /// The library ranks what it holds higher, so saving a hit would otherwise move the rows
+    /// under the finger that just saved it.
+    fn rank_in_place(&mut self, cx: &mut Context<Self>) {
+        let places: HashMap<String, usize> = self
+            .hits
+            .iter()
+            .enumerate()
+            .map(|(place, hit)| (hit.key(), place))
+            .collect();
+        self.rank(cx);
+        self.hits
+            .sort_by_key(|hit| places.get(&hit.key()).copied().unwrap_or(usize::MAX));
     }
 
     /// Ranks `catalog` against the library and the radio stations. A streaming run reaches the

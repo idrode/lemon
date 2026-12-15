@@ -6,6 +6,11 @@ use ui::{ActiveTheme as _, Button, Side};
 
 use crate::shared::ambient;
 
+/// How big the buttons a thumb aims at are, as a multiple of a row, and how much bigger play is
+/// than the ones beside it.
+const THUMB: f32 = 1.2;
+const THUMB_PLAY: f32 = 1.35;
+
 /// The heart that shows whether `track` is saved. A click toggles the track shown at click time.
 #[derive(IntoElement)]
 pub(crate) struct LikeButton {
@@ -103,6 +108,27 @@ impl Transport {
             .items_center()
             .child(toggle(playback, true, false, cx).size(side))
             .child(next(playback, false, cx).size(side))
+    }
+
+    /// All five buttons across the whole width, sized for a thumb, with play filled in the
+    /// middle. It is the transport of the fullscreen player on a phone-sized window.
+    pub(crate) fn thumb(playback: &Entity<Playback>, cx: &App) -> impl IntoElement {
+        let side = cx.theme().metrics.row * THUMB;
+        div()
+            .flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(shuffle(playback, false, cx).size(side))
+            .child(previous(playback, false, cx).size(side))
+            .child(
+                toggle(playback, true, false, cx)
+                    .primary()
+                    .rounded_full()
+                    .size(side * THUMB_PLAY),
+            )
+            .child(next(playback, false, cx).size(side))
+            .child(repeat(playback, false, cx).size(side))
     }
 
     pub(crate) fn big(mut self, big: bool) -> Self {

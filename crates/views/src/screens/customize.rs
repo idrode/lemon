@@ -151,10 +151,10 @@ impl Render for CustomizeView {
     }
 }
 
-/// Leaves the customize page for the page it was opened from, or Home when it was the first.
+/// Leaves the customize page for the page it was opened from, or Search when it was the first.
 pub(crate) fn done(cx: &mut App) {
     match router::trail(cx).read(cx).can_go_back() {
         true => router::back(cx),
-        false => navigate(Destination::Home, cx),
+        false => navigate(Destination::Search, cx),
     }
 }

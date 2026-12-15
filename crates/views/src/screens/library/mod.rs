@@ -501,7 +501,7 @@ impl LibraryView {
     /// The shelf a new playlist goes to and whose words an empty page uses: the streaming
     /// account once there is one, and the local files before that.
     fn lead(&self, cx: &App) -> Shelf {
-        match Sonora::global(cx).session.read(cx).authenticated()
+        match Sonora::global(cx).session.read(cx).keeps_library()
             || self.library.read(cx).stocked(Shelf::Streaming)
         {
             true => Shelf::Streaming,

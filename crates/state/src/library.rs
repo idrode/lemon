@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::Context as _;
 use gpui::{App, Context, Entity, SharedString, Task};
 use music::features::{
-    EditableLibrary, FolderEdits, Pins, PlaylistCovers, PlaylistFiles, PlaylistFolders,
+    EditableLibrary, FolderEdits, GuestSaves, Pins, PlaylistCovers, PlaylistFiles, PlaylistFolders,
     PlaylistOrder, PlaylistVisibility, SmartPlaylists, SongArrival,
 };
 use music::{
@@ -468,6 +468,10 @@ pub struct SmartEditing {
     epoch: u64,
 }
 
+/// The two playlist changes a guest may make where the provider keeps a guest's library.
+const ADD_PLAYLIST: &str = "add playlist to library";
+const REMOVE_PLAYLIST: &str = "remove playlist from library";
+
 struct PlaylistMutation {
     action: &'static str,
     /// The toast shown once the provider agrees, or `None` when `on_done` reports it itself.
@@ -866,7 +870,7 @@ impl Library {
             finish_save(completion, true);
             return;
         }
-        if S::requests(self).contains_key(&id) || self.refuse_guest(S::shelf(&id), cx) {
+        if S::requests(self).contains_key(&id) || self.refuse_guest_save(S::shelf(&id), cx) {
             finish_save(completion, false);
             return;
         }
@@ -1751,7 +1755,7 @@ impl Library {
                 this.pin_task = None;
                 this.relisting = None;
                 this.pending_relist = None;
-                if !session.read(cx).authenticated() {
+                if !session.read(cx).keeps_library() {
                     this.pin_targets_task = None;
                     this.pin_targets = None;
                     this.held_mut(Shelf::Streaming).clear(Shape::Saved);
@@ -2611,7 +2615,7 @@ impl Library {
 
         for shelf in [Shelf::Streaming, Shelf::Local] {
             let changes = std::mem::take(&mut changes[shelf.slot()]);
-            if changes.is_empty() || self.refuse_guest(shelf, cx) {
+            if changes.is_empty() || self.refuse_guest_save(shelf, cx) {
                 continue;
             }
             let Some(client) = self.session.read(cx).client_of(shelf) else {
@@ -3877,7 +3881,7 @@ impl Library {
         let id = playlist.id.clone();
         self.mutate_playlist(
             PlaylistMutation {
-                action: "add playlist to library",
+                action: ADD_PLAYLIST,
                 done: Some("toast-playlist-added"),
                 name: None,
                 target: None,
@@ -3912,7 +3916,7 @@ impl Library {
             .collect();
         self.mutate_playlist(
             PlaylistMutation {
-                action: "remove playlist from library",
+                action: REMOVE_PLAYLIST,
                 done: None,
                 name: None,
                 target: None,
@@ -3961,7 +3965,7 @@ impl Library {
             .collect();
         self.mutate_playlist(
             PlaylistMutation {
-                action: "add playlist to library",
+                action: ADD_PLAYLIST,
                 done: Some("toast-playlist-added"),
                 name: None,
                 target: None,
@@ -4347,7 +4351,11 @@ impl Library {
             on_result(self, Err(()), cx);
             return false;
         }
-        if self.refuse_guest(shelf, cx) {
+        let refused = match action {
+            ADD_PLAYLIST | REMOVE_PLAYLIST => self.refuse_guest_save(shelf, cx),
+            _ => self.refuse_guest(shelf, cx),
+        };
+        if refused {
             log::debug!("library: cannot {action} as a guest");
             on_result(self, Err(()), cx);
             return false;
@@ -4448,6 +4456,12 @@ impl Library {
             .open("toast-sign-in", Target::ProviderSettings);
         Toasts::post(toast, cx);
         true
+    }
+
+    /// The same for saving something or taking it back out, which a guest may do where the
+    /// provider keeps a guest's library on this device.
+    fn refuse_guest_save(&self, shelf: Shelf, cx: &mut Context<Self>) -> bool {
+        self.feature::<GuestSaves>(shelf, cx).is_none() && self.refuse_guest(shelf, cx)
     }
 
     fn insert_playlist(&mut self, playlist: Playlist, cx: &mut Context<Self>) {

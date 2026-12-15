@@ -725,6 +725,12 @@ impl Session {
         self.authenticated
     }
 
+    /// Whether the active session has a streaming library to show: an account's, or what a guest
+    /// saved where the provider keeps that on this device.
+    pub fn keeps_library(&self) -> bool {
+        self.authenticated() || self.features.has::<music::features::GuestSaves>()
+    }
+
     /// Whether the active session is an anonymous guest session rather than an authenticated account.
     pub fn guest(&self) -> bool {
         self.client.is_some() && !self.authenticated

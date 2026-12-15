@@ -103,6 +103,11 @@ impl Tool for Home {
     fn route(&self) -> Option<Destination> {
         Some(Destination::Home)
     }
+
+    /// Lemon opens on the search page and has no page of recommendations.
+    fn present(&self, _window: &Window, _cx: &App) -> bool {
+        false
+    }
 }
 
 /// The search page, which opens with its field focused.

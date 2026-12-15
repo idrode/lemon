@@ -12,14 +12,15 @@ use music::features::{
 };
 use music::{
     Album, AlbumCatalogue, AlbumDetail, Artist, ArtistCatalogue, ArtistProfile, Feed, Genre,
-    GenreDetail, HomeFeed, MediaKind, MusicApi, Playlist, PlaylistDetail, RadioSeed, SUGGESTIONS,
-    SavedArtist, SkipSegment, Track, UserProfile, escape,
+    GenreDetail, HomeFeed, ItemId, MediaKind, MusicApi, Playlist, PlaylistDetail, RadioSeed,
+    SUGGESTIONS, SavedArtist, SkipSegment, Track, TrackId, UserProfile, escape,
 };
 use tokio::task::JoinSet;
 use ytmusic::YtMusic;
 use ytmusic::dedup;
 use ytmusic::library::LIKED_SONGS;
 
+use crate::shelf::GuestShelf;
 use crate::sponsorblock::SponsorBlock;
 use crate::{genres, radio, search, subscriptions, wire};
 
@@ -45,6 +46,8 @@ pub struct YouTubeClient {
     /// out.
     remote: Option<Arc<Connect>>,
     sponsorblock: SponsorBlock,
+    /// Where a guest session keeps what it saves. An account keeps it at YouTube instead.
+    shelf: Option<GuestShelf>,
 }
 
 impl YouTubeClient {
@@ -54,7 +57,14 @@ impl YouTubeClient {
             account: String::new(),
             remote: None,
             sponsorblock: SponsorBlock::default(),
+            shelf: None,
         }
+    }
+
+    /// Keeps what this client saves in `shelf` rather than on an account.
+    pub(crate) fn with_shelf(mut self, shelf: GuestShelf) -> Self {
+        self.shelf = Some(shelf);
+        self
     }
 
     /// Hands out `remote` as the devices this client casts to. It must be called on the tokio
@@ -258,6 +268,9 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn saved_tracks(&self) -> Result<Vec<Track>> {
+        if let Some(shelf) = &self.shelf {
+            return Ok(shelf.kept().tracks);
+        }
         Ok(self
             .api
             .liked_songs_resolved()
@@ -268,6 +281,19 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn set_track_saved(&self, track_id: &str, saved: bool) -> Result<()> {
+        if let Some(shelf) = &self.shelf {
+            let track = match saved {
+                true => Some(Track {
+                    id: Some(TrackId::Provider(track_id.into())),
+                    ..self.track(track_id).await?
+                }),
+                false => None,
+            };
+            return shelf.edit(|kept| {
+                kept.tracks.retain(|track| !track.has_id(track_id));
+                kept.tracks.splice(0..0, track);
+            });
+        }
         if saved {
             return self.api.rate_track(track_id, true).await;
         }
@@ -349,6 +375,9 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn playlists(&self) -> Result<Vec<Playlist>> {
+        if let Some(shelf) = &self.shelf {
+            return Ok(shelf.kept().playlists);
+        }
         Ok(self
             .api
             .library_playlists()
@@ -371,10 +400,26 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn remove_playlist_from_library(&self, playlist_id: &str) -> Result<()> {
+        if let Some(shelf) = &self.shelf {
+            return shelf.edit(|kept| {
+                kept.playlists
+                    .retain(|playlist| playlist.id.as_str() != playlist_id);
+            });
+        }
         self.api.rate_playlist(playlist_id, false).await
     }
 
     async fn add_playlist_to_library(&self, playlist_id: &str) -> Result<()> {
+        if let Some(shelf) = &self.shelf {
+            let playlist = Playlist {
+                id: ItemId::provider(playlist_id),
+                ..self.playlist(playlist_id).await?.playlist
+            };
+            return shelf.edit(|kept| {
+                kept.playlists.retain(|known| known.id != playlist.id);
+                kept.playlists.insert(0, playlist);
+            });
+        }
         self.api.rate_playlist(playlist_id, true).await
     }
 
@@ -414,6 +459,9 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn saved_albums(&self) -> Result<Vec<Album>> {
+        if let Some(shelf) = &self.shelf {
+            return Ok(shelf.kept().albums);
+        }
         Ok(self
             .api
             .library_albums()
@@ -424,6 +472,20 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn set_album_saved(&self, album_id: &str, saved: bool) -> Result<()> {
+        if let Some(shelf) = &self.shelf {
+            let id = ItemId::provider(album_id);
+            let album = match saved {
+                true => Some(Album {
+                    id: id.clone(),
+                    ..self.album(album_id).await?.album
+                }),
+                false => None,
+            };
+            return shelf.edit(|kept| {
+                kept.albums.retain(|album| album.id != id);
+                kept.albums.splice(0..0, album);
+            });
+        }
         let detail = self.api.album(album_id).await?;
         let playlist_id = detail
             .album
@@ -436,10 +498,32 @@ impl MusicApi for YouTubeClient {
     }
 
     async fn saved_artists(&self) -> Result<Vec<SavedArtist>> {
+        if let Some(shelf) = &self.shelf {
+            return Ok(shelf.kept().artists);
+        }
         subscriptions::saved(&self.api).await
     }
 
     async fn set_artist_saved(&self, artist_id: &str, saved: bool) -> Result<()> {
+        if let Some(shelf) = &self.shelf {
+            let id = ItemId::provider(artist_id);
+            let artist = match saved {
+                true => {
+                    let profile = self.artist_profile(artist_id).await?;
+                    Some(SavedArtist {
+                        id: id.clone(),
+                        name: profile.name,
+                        cover: profile.cover_large,
+                        added_at: None,
+                    })
+                }
+                false => None,
+            };
+            return shelf.edit(|kept| {
+                kept.artists.retain(|artist| artist.id != id);
+                kept.artists.splice(0..0, artist);
+            });
+        }
         subscriptions::set_saved(&self.api, artist_id, saved).await
     }
 

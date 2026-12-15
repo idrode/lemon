@@ -16,6 +16,7 @@ mod playback;
 mod radio;
 mod search;
 mod segments;
+mod shelf;
 mod sponsorblock;
 mod subscriptions;
 mod wire;
@@ -27,8 +28,9 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context as _, Result};
 use async_trait::async_trait;
 use music::features::{
-    AiMarks, CollectionRadio, Downloads, Keeps, PlaylistArrival, PlaylistCovers, PlaylistOrder,
-    PlaylistVisibility, PublicService, Qualities, Radio, ServiceIds, SkipSegments, SongArrival,
+    AiMarks, CollectionRadio, Downloads, GuestSaves, Keeps, PlaylistArrival, PlaylistCovers,
+    PlaylistOrder, PlaylistVisibility, PublicService, Qualities, Radio, ServiceIds, SkipSegments,
+    SongArrival,
 };
 use music::{
     AccountChoices, AccountKind, Arrival, Features, InputSource, MusicProvider, PlaybackFactory,
@@ -40,6 +42,7 @@ use ytmusic::YtMusic;
 
 pub use client::YouTubeClient;
 pub use lyrics::YouTubeLyrics;
+use shelf::GuestShelf;
 
 const GUEST_ID: &str = "youtube-guest";
 /// Every collection YouTube Music starts a radio from itself.
@@ -109,6 +112,8 @@ pub struct YouTubeProvider {
     /// The id this install binds to a cast screen with, kept so a new launch takes over its old
     /// place on the screen rather than leaving it there beside the new one.
     remote: PathBuf,
+    /// What a listener without an account saved.
+    shelf: PathBuf,
 }
 
 impl YouTubeProvider {
@@ -127,6 +132,7 @@ impl YouTubeProvider {
             resolved: cache.join("resolved.json"),
             player: cache.join("player.json"),
             remote: cache.join("remote"),
+            shelf: account.join("guest-library.json"),
         }
     }
 
@@ -205,7 +211,9 @@ impl YouTubeProvider {
 
     fn guest_session(&self, api: Arc<YtMusic>) -> ProviderSession {
         let client = Arc::new(
-            YouTubeClient::new(api.clone()).with_remote(cast::start(self.remote_id(), None)),
+            YouTubeClient::new(api.clone())
+                .with_remote(cast::start(self.remote_id(), None))
+                .with_shelf(GuestShelf::open(self.shelf.clone())),
         );
         ProviderSession {
             profile: UserProfile {
@@ -213,7 +221,7 @@ impl YouTubeProvider {
                 display_name: "YouTube Music".to_string(),
                 avatar: None,
             },
-            features: features(&client),
+            features: features(&client).fact(GuestSaves),
             api: client,
             playback: playback::factory(api),
             shape: Shape::Saved,

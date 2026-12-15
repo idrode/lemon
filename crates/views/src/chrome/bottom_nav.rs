@@ -13,8 +13,8 @@ const GLYPH: Pixels = px(22.);
 /// How strongly the pill takes the accent.
 const PILL_TINT: f32 = 0.2;
 
-/// The navigation along the foot of a phone-sized window: Home, Search and the library, each an
-/// icon over its name with a pill behind the open one.
+/// The navigation along the foot of a phone-sized window: Search and the library, each an icon
+/// over its name with a pill behind the open one.
 #[derive(IntoElement)]
 pub(crate) struct BottomNav;
 
@@ -37,12 +37,6 @@ impl RenderOnce for BottomNav {
         let library = matches!(current, Destination::Library(_));
         let sections = [
             (
-                "nav-home",
-                "icons/house.svg",
-                current == Destination::Home,
-                Destination::Home,
-            ),
-            (
                 "nav-search",
                 "icons/search.svg",
                 current == Destination::Search,
@@ -52,7 +46,7 @@ impl RenderOnce for BottomNav {
                 "nav-library",
                 "icons/library-big.svg",
                 library,
-                Destination::Library(LibraryTab::Playlists),
+                Destination::Library(LibraryTab::Songs),
             ),
         ];
 
@@ -123,10 +117,10 @@ impl RenderOnce for LibraryTabs {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let screens = [
-            Screen::Playlists,
             Screen::Songs,
             Screen::Albums,
             Screen::Artists,
+            Screen::Playlists,
         ];
 
         div()
