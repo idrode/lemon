@@ -355,3 +355,8 @@ opt-level = 3
 
 [profile.dev.package.rusty_aac]
 opt-level = 3
+
+# Lemon needs touch input on Wayland, which the pinned gpui does not read. See patches/README.md.
+[patch."https://github.com/sonorahq/gpui"]
+gpui = { path = "vendor/gpui/crates/gpui" }
+gpui_platform = { path = "vendor/gpui/crates/gpui_platform" }

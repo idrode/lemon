@@ -2313,7 +2313,13 @@ impl<S: TableSource> TableState<S> {
                         event.modifiers.shift,
                         event.modifiers.secondary(cx) && !event.modifiers.shift,
                     );
-                    if event.click_count >= 2 {
+                    // A finger has no hover to tell picking from playing, so one tap does what a
+                    // double click does.
+                    let acts = match window.last_input_was_touch() {
+                        true => event.click_count == 1,
+                        false => event.click_count >= 2,
+                    };
+                    if acts {
                         cx.emit(TableEvent::DoubleClicked(display));
                     }
                     cx.notify();

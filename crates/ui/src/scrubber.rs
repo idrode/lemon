@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Div, DragMoveEvent, ElementId, Empty, Hsla, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, Point, Render, SharedString, Stateful, StyleRefinement, Window, canvas,
-    div, px, relative,
+    App, Bounds, Div, DragMoveEvent, ElementId, Empty, HitboxBehavior, Hsla, MouseButton,
+    MouseDownEvent, MouseUpEvent, Pixels, Point, Render, SharedString, Stateful, StyleRefinement,
+    TouchDragEvent, TouchPhase, Window, canvas, div, px, relative,
 };
 
 const TRACK: f32 = 0.5;
@@ -48,6 +48,8 @@ impl Render for Grab {
 pub struct ScrubberState {
     id: SharedString,
     bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// Whether a finger that landed on the slider is still down.
+    held: Rc<Cell<bool>>,
 }
 
 impl ScrubberState {
@@ -55,6 +57,7 @@ impl ScrubberState {
         Self {
             id: id.into(),
             bounds: Rc::new(Cell::new(Bounds::default())),
+            held: Rc::new(Cell::new(false)),
         }
     }
 
@@ -97,6 +100,7 @@ pub struct Scrubber {
     base: Stateful<Div>,
     id: SharedString,
     bounds: Rc<Cell<Bounds<Pixels>>>,
+    held: Rc<Cell<bool>>,
     fraction: f32,
     filled: Hsla,
     empty: Hsla,
@@ -130,6 +134,7 @@ impl Scrubber {
             base: div().id(ElementId::Name(state.id.clone())),
             id: state.id.clone(),
             bounds: state.bounds.clone(),
+            held: state.held.clone(),
             fraction: fraction.clamp(0., 1.),
             filled: gpui::white(),
             empty: gpui::black(),
@@ -279,6 +284,7 @@ impl RenderOnce for Scrubber {
             mut base,
             id,
             bounds,
+            held,
             fraction,
             filled,
             empty,
@@ -319,6 +325,7 @@ impl RenderOnce for Scrubber {
         let state = Rc::new(ScrubberState {
             id: id.clone(),
             bounds: bounds.clone(),
+            held: held.clone(),
         });
         let on_move = on_move.map(Rc::new);
         let on_release = on_release.map(Rc::new);
@@ -334,6 +341,38 @@ impl RenderOnce for Scrubber {
             move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
                 if let Some(handler) = on_move.as_ref() {
                     handler(&at(&state, event.position), window, cx);
+                }
+            }
+        };
+
+        // A finger would otherwise scroll the page under the slider, so the slider claims it as it
+        // lands and follows it until it lifts, wherever it goes.
+        let touched = {
+            let state = state.clone();
+            let on_move = on_move.clone();
+            let on_release = on_release.clone();
+            move |event: &TouchDragEvent, over: bool, window: &mut Window, cx: &mut App| {
+                match event.phase {
+                    TouchPhase::Started if over => {
+                        held.set(true);
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                    _ if !held.get() => return,
+                    _ => {}
+                }
+                if let Some(handler) = on_move.as_ref() {
+                    handler(&at(&state, event.position), window, cx);
+                }
+                if matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                    held.set(false);
+                    if let Some(handler) = on_release.as_ref() {
+                        let up = MouseUpEvent {
+                            position: event.position,
+                            ..MouseUpEvent::default()
+                        };
+                        handler(&up, window, cx);
+                    }
                 }
             }
         };
@@ -576,9 +615,24 @@ impl RenderOnce for Scrubber {
                 },
             )
             .child(
-                canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
-                    .absolute()
-                    .size_full(),
+                canvas(
+                    move |area, window, _| {
+                        bounds.set(area);
+                        window.insert_hitbox(area, HitboxBehavior::Normal)
+                    },
+                    move |_, hitbox, window, _| {
+                        if !enabled {
+                            return;
+                        }
+                        window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                            if phase.bubble() {
+                                touched(event, hitbox.is_hovered(window), window, cx);
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_full(),
             )
             .when(enabled, |this| {
                 this.cursor_pointer()
