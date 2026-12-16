@@ -654,7 +654,10 @@ impl PlayerBar {
             PlayerBarIsland::Fits => true,
         };
         let room = window.viewport_size().width - Self::clear(cx) * 2.;
-        wanted && !Self::stacked(window, layout) && room >= Self::island_least(layout, window, cx)
+        wanted
+            && !Chrome::phone(window)
+            && !Self::stacked(window, layout)
+            && room >= Self::island_least(layout, window, cx)
     }
 
     /// How far below its place in a full-height bar the fullscreen button sits, which is where
@@ -690,7 +693,11 @@ impl PlayerBar {
     /// height otherwise.
     pub(crate) fn height(window: &Window, cx: &gpui::App) -> Pixels {
         if Chrome::phone(window) {
-            return Self::mini_height(window, cx) + BottomNav::height(window, cx);
+            // On a phone on its side the two share one row.
+            return match Chrome::lying(window) {
+                true => Self::mini_height(window, cx),
+                false => Self::mini_height(window, cx) + BottomNav::height(window, cx),
+            };
         }
         match Self::floating(window, cx) {
             true => ui::snapped(Self::slim_height(cx) + Self::clear(cx) * 2., window),
@@ -767,6 +774,9 @@ impl PlayerBar {
             )
             .child(LikeButton::new(shown.as_ref(), &self.playback, cx))
             .child(Transport::mini(&self.playback, cx))
+            .when(Chrome::lying(window), |this| {
+                this.child(BottomNav { beside: true })
+            })
             .child(self.progress.clone());
         Self::surface(
             div()
@@ -784,7 +794,9 @@ impl PlayerBar {
         .h(Self::height(window, cx))
         .flex_none()
         .child(mini)
-        .child(BottomNav)
+        .when(!Chrome::lying(window), |this| {
+            this.child(BottomNav { beside: false })
+        })
     }
 
     /// The height of a bar along the window's foot in the layout it has at this width, which the

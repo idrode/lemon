@@ -43,7 +43,7 @@ pub(crate) use toolbar::{Searchable, Tool, Toolbar, Tooled};
 
 use gpui::accesskit::Role;
 use gpui::prelude::*;
-use gpui::{App, Corners, Div, Edges, Entity, Global, Pixels, SharedString, Window, div};
+use gpui::{App, Corners, Div, Edges, Entity, Global, Pixels, SharedString, Size, Window, div, px};
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use state::AppSettings;
 use state::{PageWidth, Sonora};
@@ -332,10 +332,17 @@ impl Chrome {
         }
     }
 
-    /// Whether the window is as narrow as a phone held upright. The chrome then lays itself out
-    /// for a thumb: navigation along the foot, a mini player over it and the sidebar as a drawer.
+    /// Whether the window is the size of a phone's: as narrow as one held upright, or as low as
+    /// one on its side. The chrome then lays itself out for a thumb: navigation along the foot, a
+    /// mini player over it and the sidebar as a drawer.
     pub fn phone(window: &Window) -> bool {
-        !Self::window_room(window).fits(Room::Roomy)
+        handheld(window.viewport_size())
+    }
+
+    /// Whether a phone-sized window is wide enough to put things side by side, as it has to on a
+    /// phone on its side, where height is what runs out.
+    pub fn lying(window: &Window) -> bool {
+        sideways(window.viewport_size())
     }
 
     /// Classifies chrome that spans the whole window, including the space under sidebars.
@@ -344,9 +351,20 @@ impl Chrome {
     }
 }
 
+/// A window lower than this is a phone on its side, whose short edge is at most 558 px here.
+const LOW: Pixels = px(560.);
+
+fn handheld(window: Size<Pixels>) -> bool {
+    !Room::of(window.width).fits(Room::Roomy) || window.height < LOW
+}
+
+fn sideways(window: Size<Pixels>) -> bool {
+    handheld(window) && Room::of(window.width).fits(Room::Roomy)
+}
+
 #[cfg(test)]
 mod tests {
-    use gpui::px;
+    use gpui::{px, size};
     use state::PageWidth;
 
     use super::page_fit;
@@ -370,5 +388,20 @@ mod tests {
     #[test]
     fn wide_pages_fill_the_content_area_even_past_the_page_width() {
         assert_eq!(page_fit(px(2400.), px(1600.), PageWidth::Wide), px(2400.));
+    }
+
+    #[test]
+    fn a_phone_is_narrow_or_low() {
+        let phone = |w, h| super::handheld(size(px(w), px(h)));
+        let lying = |w, h| super::sideways(size(px(w), px(h)));
+        // Upright, over the keyboard, beside another window.
+        assert!(phone(534., 1150.) && !lying(534., 1150.));
+        assert!(phone(534., 560.) && !lying(534., 560.));
+        assert!(phone(360., 780.) && !lying(360., 780.));
+        // On its side, with the bar and without it.
+        assert!(phone(1216., 480.) && lying(1216., 480.));
+        assert!(phone(1240., 558.) && lying(1240., 558.));
+        // The first size of the window on a desktop.
+        assert!(!phone(920., 640.) && !lying(920., 640.));
     }
 }

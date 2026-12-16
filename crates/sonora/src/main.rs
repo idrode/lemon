@@ -39,7 +39,8 @@ use ui::ActiveTheme as _;
 use ui::ThemeKind;
 use views::Root;
 
-const LEAST_SIZE: Size<Pixels> = size(px(480.), px(400.));
+/// Small enough for a phone to show the window beside another one, or over a keyboard.
+const LEAST_SIZE: Size<Pixels> = size(px(320.), px(240.));
 const FIRST_SIZE: Size<Pixels> = size(px(920.), px(640.));
 /// Some file managers launch a fresh process per selected file instead of one with every path,
 /// so a multi-file "Open With" arrives here as several single-file hand-offs within milliseconds

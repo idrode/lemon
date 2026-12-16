@@ -310,6 +310,8 @@ impl Render for AppNotice {
             .top(theme.metrics.pad)
             .left(theme.metrics.pad)
             .w(REACH)
+            // A phone window can be narrower than a card.
+            .max_w(window.viewport_size().width - theme.metrics.pad * 2.)
             .flex()
             .flex_col()
             .gap_2()

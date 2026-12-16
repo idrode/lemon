@@ -87,7 +87,9 @@ const PILL_GAP: f32 = 2.;
 const PILL_LIFT: f32 = 8.;
 const SEEK_MAX: f32 = 420.;
 /// The room a phone-sized window keeps for the controls under the cover, in rows.
-const THUMB_DECK: f32 = 8.;
+const THUMB_DECK: f32 = 6.2;
+/// The lowest upright phone-sized window that shows the cover over the controls.
+const COVER_LEAST: Pixels = px(440.);
 const VISUALIZER_MIN: f32 = 160.;
 /// How tall the band under the controls is, as a share of the window. It carries the seek bar,
 /// the transport and the meta line over a visualizer that reaches the bottom edge, so it runs
@@ -510,13 +512,13 @@ impl FullscreenView {
     /// bar along the bottom where the player bar has it, so there the bar's only flies to and
     /// from the artwork tab.
     pub(crate) fn cover_flies(&self, window: &Window) -> bool {
-        Room::of(window.viewport_size().width).fits(Room::Wide) || self.panel.is_none()
+        !Self::narrow(window) || self.panel.is_none()
     }
 
     /// Whether the bar along the bottom gives its cover's place to the title, which it does
     /// below `Room::Wide` on the artwork tab, where the big cover shows the same art.
     pub(crate) fn tucks_cover(&self, window: &Window) -> bool {
-        !Room::of(window.viewport_size().width).fits(Room::Wide) && self.panel.is_none()
+        Self::narrow(window) && self.panel.is_none()
     }
 
     /// How much of its place beside the title the bar's cover keeps, given how much of the tab
@@ -1093,6 +1095,12 @@ impl FullscreenView {
         PlayerBar::arrange(base, parts, window, cx)
     }
 
+    /// Whether the controls lie along the bottom rather than around the cover: below
+    /// `Room::Wide`, and on any phone-sized window.
+    fn narrow(window: &Window) -> bool {
+        Chrome::phone(window) || !Room::of(window.viewport_size().width).fits(Room::Wide)
+    }
+
     /// The controls on a phone-sized window, laid out for a thumb: the title and the heart, the
     /// seek bar across the width, the transport, and along the foot the way out, what shows above
     /// and the volume. They never hide, since a finger has no pointer to bring them back with.
@@ -1628,9 +1636,12 @@ impl Render for FullscreenView {
         // The cover's flight reports its zoom as it prepaints, after the artwork read it.
         let zoomed = self.cover_zoom.get();
         let viewport = window.viewport_size();
-        let room = Room::of(viewport.width);
-        let narrow = !room.fits(Room::Wide);
+        let narrow = Self::narrow(window);
         let phone = Chrome::phone(window);
+        // On a phone on its side the controls stand beside the cover, not under it.
+        let lying = Chrome::lying(window);
+        // An upright window too low for both keeps the controls.
+        let bare = phone && !lying && viewport.height < COVER_LEAST;
         let split = !narrow && self.panel.is_some();
         self.watch(window, cx);
         // The zone along the bottom is gone from `Room::Wide` up and never says the pointer left.
@@ -1655,8 +1666,8 @@ impl Render for FullscreenView {
             FullscreenControlsAutohide::AlwaysShown => 0.,
             FullscreenControlsAutohide::AlwaysHidden => 1.,
         };
-        let (tall, wide, ceiling, tall_rest, wide_rest, ceiling_rest) = match room.fits(Room::Wide)
-        {
+        let (tall, wide, ceiling, tall_rest, wide_rest, ceiling_rest) = match !narrow {
+            _ if lying => (1., 0.4, viewport.width, 1., 0.4, viewport.width),
             true => (
                 COVER_TALL,
                 COVER_WIDE,
@@ -1705,6 +1716,7 @@ impl Render for FullscreenView {
         // The dock reserves the cap it clamps itself to while fading, and nothing at all once
         // it is hidden, which is the whole difference between the awake and the resting fit.
         let dock = match (narrow, split) {
+            _ if lying => Pixels::ZERO,
             _ if phone => theme.metrics.row * THUMB_DECK,
             (true, _) => Pixels::ZERO,
             (false, true) => theme.metrics.player_bar * DOCK,
@@ -1740,7 +1752,7 @@ impl Render for FullscreenView {
         let side = snapped(near, window);
         let raster_side = snapped(far, window);
         let cover_scale = presentation_scale(presented_side, raster_side);
-        let staged = self.panel.is_none() || split;
+        let staged = (self.panel.is_none() || split) && !bare;
         // The column settles by half of what the dock gives up and the meta by half of what the
         // cover grows, both straight along `hide` to a rest that sits on the device grid, so
         // neither steps a whole pixel at a time through layout in the slow tail of the spring.
@@ -1907,11 +1919,7 @@ impl Render for FullscreenView {
             // Below `Room::Wide` the page keeps the player bar's own side padding, which is the
             // corner's too, so the strip and the row along the bottom start and end where the
             // bar's do.
-            .when_else(
-                room.fits(Room::Wide),
-                |this| this.px_8(),
-                |this| this.px_5(),
-            )
+            .when_else(!narrow, |this| this.px_8(), |this| this.px_5())
             .pb(foot)
             .on_click(|event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {
@@ -1976,7 +1984,11 @@ impl Render for FullscreenView {
                         .justify_center()
                         .gap_5()
                         .min_w_0()
-                        .when_else(split, |this| this.flex_1().h_full(), |this| this.w_full())
+                        .when_else(
+                            split || lying,
+                            |this| this.flex_1().h_full(),
+                            |this| this.w_full(),
+                        )
                         .map(|this| glide(this, shift, bleed, window))
                         // A split column carries the pill in its dock, and its cover
                         // holds still while the panel beside it enters.
@@ -2071,7 +2083,17 @@ impl Render for FullscreenView {
                 // Children paint in order, so the reversed row lists the panel first and still
                 // stands the column on the left.
                 match over {
-                    false => row.children(column).children(panel),
+                    false => row.children(column).children(panel).when(lying, |row| {
+                        row.child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .items_center()
+                                .child(self.thumb_deck(cx)),
+                        )
+                    }),
                     true => row
                         .flex_row_reverse()
                         .children(panel)
@@ -2111,6 +2133,7 @@ impl Render for FullscreenView {
                 )
             })
             .map(|this| match narrow {
+                true if lying => this,
                 true if phone => this.child(self.thumb_deck(cx)),
                 // The bar along the bottom spans the window edge to edge the way the player
                 // bar does, over the page's side padding.

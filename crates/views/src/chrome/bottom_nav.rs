@@ -16,7 +16,11 @@ const PILL_TINT: f32 = 0.2;
 /// The navigation along the foot of a phone-sized window: Search and the library, each an icon
 /// over its name with a pill behind the open one.
 #[derive(IntoElement)]
-pub(crate) struct BottomNav;
+pub(crate) struct BottomNav {
+    /// Whether it stands at the end of the mini player's row, on a phone on its side. It is
+    /// only the icons there.
+    pub(crate) beside: bool,
+}
 
 /// The tabs over a library page on a phone-sized window, which has no sidebar to switch from.
 #[derive(IntoElement)]
@@ -33,6 +37,7 @@ impl BottomNav {
 impl RenderOnce for BottomNav {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
+        let beside = self.beside;
         let current = router::trail(cx).read(cx).current();
         let library = matches!(current, Destination::Library(_));
         let sections = [
@@ -55,8 +60,10 @@ impl RenderOnce for BottomNav {
             .role(Role::Navigation)
             .flex()
             .flex_none()
-            .w_full()
-            .h(Self::height(window, cx))
+            .map(|this| match beside {
+                true => this.h_full().pl(theme.metrics.pad),
+                false => this.w_full().h(Self::height(window, cx)),
+            })
             .children(sections.into_iter().map(|(key, icon, open, target)| {
                 let ink = match open {
                     true => theme.foreground,
@@ -68,8 +75,10 @@ impl RenderOnce for BottomNav {
                     .aria_label(i18n::lookup(key, None))
                     .flex()
                     .flex_col()
-                    .flex_1()
-                    .min_w_0()
+                    .map(|this| match beside {
+                        true => this.flex_none().px(theme.metrics.pad),
+                        false => this.flex_1().min_w_0(),
+                    })
                     .items_center()
                     .justify_center()
                     .gap(theme.metrics.pad / 2.)
@@ -89,12 +98,14 @@ impl RenderOnce for BottomNav {
                                 },
                             )),
                     )
-                    .child(
-                        Label::new(i18n::lookup(key, None))
-                            .text_size(theme.text(Text::Tiny))
-                            .text_color(ink)
-                            .truncate(),
-                    )
+                    .when(!beside, |this| {
+                        this.child(
+                            Label::new(i18n::lookup(key, None))
+                                .text_size(theme.text(Text::Tiny))
+                                .text_color(ink)
+                                .truncate(),
+                        )
+                    })
                     // A second tap on the open section leaves it where it is.
                     .when(!open, |this| {
                         this.on_click(move |_, _, cx| navigate(target.clone(), cx))
