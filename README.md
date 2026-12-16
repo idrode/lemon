@@ -1,270 +1,65 @@
 <div align="center">
 
-<img src="./.github/readme-icon.svg" alt="" width="60" height="60">
+<img src="./assets/linux/lemon.svg" alt="" width="96" height="96">
 
-<h1>Sonora</h1>
+<h1>Lemon</h1>
 
-<p align="center">
-  <a href="https://sonorahq.org/changelog">Changelog</a>
-  ·
-  <a href="https://sonorahq.org/docs">Docs</a>
-  ·
-  <a href="https://sonorahq.org/docs/roadmap">Roadmap</a>
-  ·
-  <a href="https://sonorahq.org/faq">FAQ</a>
-</p>
+A music player for Linux phones, based on [Sonora](https://github.com/sonorahq/sonora).
 
-[![Build](https://img.shields.io/github/actions/workflow/status/sonorahq/sonora/release.yml?style=flat-square&label=build)](https://github.com/sonorahq/sonora/actions/workflows/release.yml)
-[![License](https://img.shields.io/github/license/sonorahq/sonora?style=flat-square&label=license&cacheSeconds=3600)](./COPYING)
-![Installs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsonora-stats.nolight.dev%2Fcount&query=%24.count&label=Installs&color=blue&style=flat-square)
-\
-[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/a8N8Tx23rV)
-[![Matrix](https://img.shields.io/badge/Matrix-000000?style=for-the-badge&logo=matrix&logoColor=white)](https://matrix.to/#/#sonora:nolight.dev)
-[![Support us](https://img.shields.io/badge/Support_us-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/R5A72AGYNZ)
+[Español](README.es.md)
 
-### A native, familiar music streaming client
-
-Stream from your favorite services and play local files — all in one **native** app.
 </div>
 
-<div align="center">
-    <table>
-      <tr>
-        <td colspan="2">
-          <img width="1660" height="1030" alt="Fullscreen lyrics of The Emptiness Machine" src="./.github/screenshots/now-playing.png" />
-        </td>
-      </tr>
-      <tr>
-        <td width="50%">
-          <img width="1660" height="1030" alt="The Eternal Blue album with the queue open" src="./.github/screenshots/album.png" />
-        </td>
-        <td width="50%">
-          <img width="1660" height="1030" alt="The Kinokoteikoku artist page with romanized lyrics" src="./.github/screenshots/artist.png" />
-        </td>
-      </tr>
-    </table>
-</div>
-<div align="center">
-    <sub>
-      Adaptive themes are optional. Everything is (or will be) customizable.
-    </sub>
-</div>
+Lemon is a fork of Sonora 0.53.0, a native music client written in Rust with gpui. It is made for and tried on
+one phone, a RedMagic 9S Pro running [Arch Linux ARM and Hyprland](https://github.com/idrode/9SproARCH). It is
+unofficial: not affiliated with Sonora's team, YouTube or Google. **Please report problems with Lemon here, not to
+Sonora.**
 
-> [!IMPORTANT]
-> **Sonora is not a piracy tool.**
->
-> Sonora is not a platform for obtaining or sharing copyrighted material. We will not implement any functions that can be used to export decrypted streams, DRM licenses, content keys, or to convert protected streams into media files.
->
-> Sonora is not designed to circumvent subscriptions or other restrictions put in place by music streaming platforms. If the service demands that you have a valid subscription in order to play back their tracks, so will Sonora.
->
-> Features aimed at ripping, downloading, distributing, or gaining access to protected streaming content are out of scope for the project.
+## What changes from Sonora
 
-## Installation
+- **Phone layout** in narrow windows: bottom navigation, a mini player that opens the full-screen one, library
+  tabs, and the sidebar as a drawer.
+- **Touch on Wayland**: tap, scroll and drag with a finger; a long press is a right click. This needs a patched
+  gpui, see [`patches/README.md`](patches/README.md).
+- **Search first**: it opens on the search page, and there is no recommendations page.
+- **Library without an account**: a heart on each search result saves it on the device.
 
-### macOS
+Like Sonora, Lemon is not a tool for downloading music or getting around subscriptions.
 
-Install with [Brew](https://brew.sh/):
+## Build
+
+There are no packages yet. Create the patched gpui first, as [`patches/README.md`](patches/README.md) explains, then:
 
 ```sh
-brew install --cask nolight132/tap/sonora
+cargo build --profile phone --package sonora   # quick to rebuild
+cargo build --release --package sonora         # fully optimised, slower to build
 ```
 
-Or install the [disk image](https://github.com/sonorahq/sonora/releases/latest), which updates itself.
+The program is `target/phone/sonora` or `target/release/sonora`; install it as `lemon`. The menu entry and the icon
+are `assets/linux/lemon.desktop` and `assets/linux/lemon.svg`.
 
-### Linux
+### Missing letters on Adreno (freedreno)
 
-#### Arch
-
-Install from the AUR with your AUR helper of choice:
+On the RedMagic, Lemon runs over OpenGL with one extension turned off; without that, some letters and buttons are
+not drawn. Start it with:
 
 ```sh
-yay -S sonora-bin
+#!/bin/sh
+# With no Vulkan driver in sight, the app uses OpenGL.
+export VK_DRIVER_FILES=/dev/null VK_ICD_FILENAMES=/dev/null
+export MESA_EXTENSION_OVERRIDE=-GL_ARB_shader_draw_parameters
+exec lemon "$@"
 ```
 
-Or:
+## Branches
 
-```sh
-yay -S sonora
-```
+`redmagic` is Lemon. `main` follows Sonora without changes.
 
-#### Flatpak
+## Credits and license
 
-```sh
-flatpak install --user https://sonorahq.github.io/sonora/sonora.flatpakref
-```
+Lemon exists thanks to the [Sonora contributors](https://github.com/sonorahq/sonora/graphs/contributors); nearly all
+of the code is theirs. If you are not on a phone, use [Sonora](https://github.com/sonorahq/sonora).
 
-#### Snap
-
-Install from the [Snap Store](https://snapcraft.io/sonora): 
-
-```sh
-sudo snap install sonora
-```
-
-#### AppImage
-
-Download from the [latest release](https://github.com/sonorahq/sonora/releases/latest), make it executable and run
-it:
-
-```sh
-chmod +x sonora-*.AppImage
-./sonora-*.AppImage
-```
-
-#### Other distributions
-
-Some distributions package Sonora themselves. [Repology](https://repology.org/project/sonora/versions) lists them.
-
-[![Packaging status](https://repology.org/badge/vertical-allrepos/sonora.svg)](https://repology.org/project/sonora/versions)
-
-### Nix
-
-Pick a channel with the input's ref and install `inputs.sonora.packages.${system}.default`:
-
-```nix
-inputs.sonora.url = "github:sonorahq/sonora/stable";   # the latest release
-inputs.sonora.url = "github:sonorahq/sonora/nightly";  # the nightly
-inputs.sonora.url = "github:sonorahq/sonora";          # main
-```
-
-Every channel is built for x86_64-linux and aarch64-linux and pushed to a binary cache, and `stable` only moves to a
-release once its build is there. Trust the cache and Nix downloads Sonora instead of compiling it:
-
-```nix
-nix.settings = {
-  extra-substituters = [ "https://sonora.cachix.org" ];
-  extra-trusted-public-keys = [ "sonora.cachix.org-1:qbPeDsvZPbwUWHpQS5Oe0bjz5oHAVscHem+MCzwrc9Q=" ];
-};
-```
-
-Building from source on macOS needs Xcode added to the Nix store, because the shaders compile with Apple's Metal compiler.
-
-Configuration with NixOS or Home Manager is provided by the module under `programs.sonora`.
-
-```nix
-{ inputs, ... }: {
-  imports = [ inputs.sonora.nixosModules.default ]; # NixOS
-  # imports = [ inputs.sonora.homeModules.default ]; # Home Manager
-  programs.sonora = {
-    enable = true;
-    settings = {
-      provider = "youtube";
-      gapless = true;
-      appearance.theme = "dark";
-    };
-  };
-}
-```
-
-### Windows
-
-#### WinGet
-
-Install with [WinGet](https://github.com/microsoft/winget-cli), which comes with Windows 10 and 11:
-
-```powershell
-winget install SonoraHQ.Sonora
-```
-
-#### Installer
-
-Download and run the [installer](https://github.com/sonorahq/sonora/releases/latest/download/Sonora-Setup.exe),
-or the [ARM installer](https://github.com/sonorahq/sonora/releases/latest/download/Sonora-Setup-arm64.exe)
-on Windows on ARM.
-
-#### Portable
-
-Download the latest `windows-msvc.exe` for your architecture from [Releases](https://github.com/sonorahq/sonora/releases/latest).
-
-### Nightly
-
-[Nightly builds](https://github.com/sonorahq/sonora/releases/tag/nightly-build) are available.
-
-```sh
-brew install --cask nolight132/tap/sonora-nightly
-yay -S sonora-nightly-bin
-nix run github:sonorahq/sonora/nightly
-```
-
-## Community
-
-Feel free to join our [Discord](https://discord.gg/a8N8Tx23rV) server and [Matrix](https://matrix.to/#/#sonora:nolight.dev) space.
-Discord is the primary one, but we do have a Matrix bridge.
-
-## Translations
-
-<!-- i18n:start -->
-
-| Language | Translated | Coverage |
-| --- | --- | --- |
-| English (`en-US`) | 1595/1595 | 100% |
-| Deutsch (`de`) | 1437/1595 | 90% |
-| Español (`es`) | 1479/1595 | 93% |
-| Català (`ca`) | 1448/1595 | 91% |
-| Français (`fr`) | 1415/1595 | 89% |
-| Italiano (`it`) | 1415/1595 | 89% |
-| Bahasa Indonesia (`id`) | 1469/1595 | 92% |
-| 日本語 (`ja`) | 1415/1595 | 89% |
-| 한국어 (`ko`) | 1578/1595 | 99% |
-| Русский (`ru`) | 1438/1595 | 90% |
-| Українська (`uk`) | 1434/1595 | 90% |
-| Polski (`pl`) | 1415/1595 | 89% |
-| Čeština (`cs`) | 1516/1595 | 95% |
-| Português (Brasil) (`pt-BR`) | 1415/1595 | 89% |
-| Português (Portugal) (`pt-PT`) | 1415/1595 | 89% |
-| 简体中文 (`zh-CN`) | 1415/1595 | 89% |
-| Türkçe (`tr`) | 1415/1595 | 89% |
-| Shqip (`sq`) | 1415/1595 | 89% |
-| Tiếng Việt (`vi`) | 1415/1595 | 89% |
-| فارسی (`fa`) | 1512/1595 | 95% |
-
-<!-- i18n:end -->
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=sonorahq%2Fsonora&type=date&logscale=&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sonorahq/sonora&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sonorahq/sonora&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sonorahq/sonora&type=date&legend=top-left" />
- </picture>
-</a>
-
-## Credits
-
-Sonora is built with the help of some incredible open-source projects, including:
-
-- [Zed](https://github.com/zed-industries/zed) — a wonderful editor (~~ab~~)used by all core team members. Conveniently provides `gpui` — their native Rust rendering stack.
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — certain YouTube ideas implemented in [ytmusic-rs](https://github.com/sonorahq/ytmusic-rs) :)
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
-
-The Windows executable and installer are built by GitHub Actions from this repository and signed
-through SignPath. The macOS app and disk image are built the same way, signed with Sonora's
-Developer ID certificate and notarized by Apple.
-
-- Reviewers: members of sonorahq
-- Approvers: [@nolight132](https://github.com/nolight132)
-
-What Sonora sends over the network, and to whom, is described in the
-[privacy policy](docs/PRIVACY.md).
-
-## License
-
-Copyright (C) 2026 Sonora Contributors.
-
-Sonora is free software, released under the [GNU General Public License version
-3 or later](COPYING).
-
-Sonora is an unofficial client.
-
-The binary also embeds the [Inter](https://github.com/rsms/inter) typeface (SIL
-Open Font License 1.1) and four interchangeable icon sets:
-[Lucide](https://lucide.dev) (ISC), [Iconoir](https://iconoir.com) (MIT),
-[Remix Icon](https://remixicon.com) 4.8.0 (Apache 2.0) and the
-[Solar](https://www.figma.com/community/file/1166831539721848736) Linear set
-(CC BY 4.0, by 480 Design). Each pack keeps its licence beside its files in
-`assets/icons`. [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md) lists every bundled dependency.
+Copyright (C) 2026 Sonora Contributors, and Lemon's changes by their author. Free software under the
+[GNU General Public License version 3 or later](COPYING), like Sonora. Bundled fonts, icons and dependencies keep
+their own licenses: see [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
