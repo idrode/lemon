@@ -1,0 +1,5 @@
+# ~/.local/share/dbus-1/services/. Whoever calls Lemon starts it.
+[D-BUS Service]
+Name=org.nx769j.Lemon
+Exec=/bin/false
+SystemdService=nx769j-lemon.service

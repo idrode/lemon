@@ -1,0 +1,14 @@
+# ~/.config/systemd/user/. The music itself: started by D-Bus when the window,
+# the island or the widget need it; it ends alone after 10 min of silence.
+[Unit]
+Description=Lemon: the music, with or without its window
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.nx769j.Lemon
+ExecStart=%h/.local/bin/lemon --daemon
+Restart=on-failure
+RestartSec=2
+# a window opened through MPRIS outlives it
+KillMode=process

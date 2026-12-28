@@ -1,0 +1,61 @@
+# Lemon's own front for the phone, in QML, over the same crates as the desktop
+# app (YouTube Music, sound, queue, lyrics) and none of its interface. Not a
+# member of the workspace above: it must not pull gpui in.
+[workspace]
+
+[package]
+name = "lemon"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Lemon, a YouTube Music client for the phone (QML + Rust)"
+
+[dependencies]
+youtube = { path = "../crates/youtube" }
+music = { path = "../crates/music" }
+sound = { path = "../crates/sound" }
+logic = { path = "../crates/logic" }
+lyrics = { path = "../crates/lyrics" }
+lyric-sources = { path = "../crates/lyric-sources" }
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+libc = "0.2"
+reqwest = { version = "0.13", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "signal"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+cxx = "1.0"
+cxx-qt = "0.8"
+cxx-qt-lib = { version = "0.8", features = ["qt_full"] }
+
+[build-dependencies]
+cxx-qt-build = "0.8"
+
+[patch.crates-io]
+# Symphonia 0.6.1 plus a fix that decodes the 33-bit side channel of 32-bit stereo FLAC. Every
+# Symphonia crate comes from the fork, so the codec traits rodio and Sonora share stay one type.
+symphonia = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-core = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-common = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-metadata = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-bundle-flac = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-bundle-mp3 = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-codec-aac = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-codec-alac = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-codec-pcm = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-codec-vorbis = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-format-isomp4 = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-format-mkv = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-format-ogg = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+symphonia-format-riff = { git = "https://github.com/sonorahq/Symphonia", rev = "b8600e881fdecd27a77925b7f74119efa8630c3a" }
+# RustAudio/rodio#920, which moves rodio to Symphonia 0.6, with its seeks fixed to keep the channel
+# order and to end the track when a seek lands past what the demuxer can reach.
+rodio = { git = "https://github.com/sonorahq/rodio", rev = "aae5ad20127b258f293c1a073d3692bfa81c52ac" }
+
+[profile.release]
+lto = "thin"
+strip = true

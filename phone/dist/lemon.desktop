@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Lemon
+GenericName=Music Player
+GenericName[es]=Música
+Comment=Music for the phone, based on Sonora
+Comment[es]=Música para el móvil, basada en Sonora
+Icon=lemon
+Exec=/home/ander/.local/bin/lemon
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;musica;youtube;audio;
+StartupWMClass=lemon
